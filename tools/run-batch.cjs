@@ -3,7 +3,8 @@
 // measures how well each measurement agrees with them (Spearman rank correlation).
 //
 // Usage:
-//   node tools/run-batch.cjs --videos <folder> [--labels labels.csv] [--out results]
+//   node tools/run-batch.cjs --videos <folder> [--labels labels.csv] [--out results] [--parallel 2]
+//   node tools/run-batch.cjs --frames <folder of JSON from tools/extract_frames.py> [--labels labels.csv] [--out results]
 //
 // labels.csv columns (header required): video,score[,subject]
 //   video   = file name (or path relative to --videos), score = clinician rating 0–4,
@@ -14,10 +15,10 @@
 // Keep restricted datasets on your own machine: this script sends nothing anywhere.
 
 const fs = require('fs'), path = require('path'), http = require('http');
-const { chromium } = require('playwright');
+const { pathToFileURL } = require('url');
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, all) => (x.startsWith('--') ? a.push([x.slice(2), all[i + 1]]) : 0, a), []));
-if (!args.videos) { console.error('Usage: node tools/run-batch.cjs --videos <folder> [--labels labels.csv] [--out results]'); process.exit(1); }
+if (!args.videos && !args.frames) { console.error('Usage: node tools/run-batch.cjs --videos <folder> [--labels labels.csv] [--out results]'); process.exit(1); }
 const root = path.resolve(__dirname, '..');
 const outBase = path.resolve(args.out || 'results');
 const VIDEO = /\.(mp4|mov|m4v|webm|avi|mkv)$/i;
@@ -59,7 +60,26 @@ const METRICS = [
   ['pauses', 'Pauses (count)', m => m.hesitations + m.halts],
 ];
 
-(async () => {
+const rowFrom = (rel, r) => {
+  const m = r.metrics;
+  return { video: rel, grade: r.quality.grade, issues: r.quality.issues.map(x => x.msg).join(' | '), ...(m ? Object.fromEntries(METRICS.map(([k, , f]) => [k, f(m)])) : {}), taps: m?.taps, allTaps: m?.all.taps, tapSizes: r.tapSizes.join(' ') };
+};
+
+// --frames: per-frame measurements already extracted (tools/extract_frames.py): run only the analysis.
+async function fromFrames() {
+  const { analyze } = await import(pathToFileURL(path.join(root, 'analysis.js')).href);
+  const dir = path.resolve(args.frames);
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort();
+  if (!files.length) { console.error('No JSON files in ' + dir); process.exit(1); }
+  return files.map(f => {
+    const { frames, nativeFps } = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    const r = analyze(frames, { nativeFps });
+    return rowFrom(f.replace(/\.json$/, '').replace(/__/g, '/'), { ...r, tapSizes: r.cycles.map(c => +c.amp.toFixed(3)) });
+  });
+}
+
+async function fromVideos() {
+  const { chromium } = require('playwright');
   const list = []; (function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); fs.statSync(p).isDirectory() ? walk(p) : VIDEO.test(f) && list.push(p); } })(path.resolve(args.videos));
   list.sort();
   if (!list.length) { console.error('No videos found in ' + args.videos); process.exit(1); }
@@ -67,23 +87,37 @@ const METRICS = [
 
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const browser = await chromium.launch();
-  const page = await browser.newPage();
-  await page.goto('http://127.0.0.1:' + server.address().port + '/tools/batch.html');
-  await page.waitForFunction(() => window.ready === true, null, { timeout: 180000 });
-
+  // Several pages in parallel, each with its own hand tracker; videos are handed out from one queue.
+  const workers = Math.max(1, +args.parallel || 1);
   const rows = [];
-  for (const [i, file] of list.entries()) {
-    const rel = path.relative(path.resolve(args.videos), file);
-    process.stdout.write(`[${i + 1}/${list.length}] ${rel} … `);
-    try {
-      await page.setInputFiles('#f', file);
-      const r = await page.evaluate(() => window.runFile());
-      const m = r.metrics;
-      rows.push({ video: rel, grade: r.quality.grade, issues: r.quality.issues.map(x => x.msg).join(' | '), ...(m ? Object.fromEntries(METRICS.map(([k, , f]) => [k, f(m)])) : {}), taps: m?.taps, allTaps: m?.all.taps, tapSizes: r.tapSizes.join(' ') });
-      console.log(r.quality.grade + (m ? `, ${m.taps} taps, ${m.rate.toFixed(2)}/s, fade ${m.ampFade.toFixed(0)}%` : ''));
-    } catch (e) { rows.push({ video: rel, grade: 'error', issues: String(e.message || e) }); console.log('error: ' + (e.message || e)); }
+  let next = 0, done = 0;
+  async function worker() {
+    const page = await browser.newPage();
+    await page.goto('http://127.0.0.1:' + server.address().port + '/tools/batch.html');
+    await page.waitForFunction(() => window.ready === true, null, { timeout: 180000 });
+    while (next < list.length) {
+      const file = list[next++];
+      const rel = path.relative(path.resolve(args.videos), file);
+      let line;
+      try {
+        await page.setInputFiles('#f', file);
+        const r = await page.evaluate(() => window.runFile());
+        const m = r.metrics;
+        rows.push(rowFrom(rel, r));
+        line = r.quality.grade + (m ? `, ${m.taps} taps, ${m.rate.toFixed(2)}/s, fade ${m.ampFade.toFixed(0)}%` : '');
+      } catch (e) { rows.push({ video: rel, grade: 'error', issues: String(e.message || e) }); line = 'error: ' + (e.message || e); }
+      console.log(`[${++done}/${list.length}] ${rel}: ${line}`);
+    }
+    await page.close();
   }
+  await Promise.all(Array.from({ length: workers }, worker));
   await browser.close(); server.close();
+  return rows;
+}
+
+(async () => {
+  const rows = args.frames ? await fromFrames() : await fromVideos();
+  rows.sort((a, b) => a.video.localeCompare(b.video));
 
   const cols = ['video', 'grade', 'issues', 'taps', 'allTaps', ...METRICS.map(m => m[0]), 'tapSizes'];
   const cell = v => v == null || (typeof v === 'number' && !Number.isFinite(v)) ? '' : typeof v === 'number' ? +v.toFixed(4) : '"' + String(v).replace(/"/g, '""') + '"';

@@ -5,3 +5,4 @@ models/
 node_modules/
 results*.csv
 results*.md
+__pycache__/

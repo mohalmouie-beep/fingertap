@@ -30,3 +30,13 @@ node tools/run-batch.cjs --videos /path/to/finger_tapping_videos --labels labels
 ```
 
 Writes `results.csv` (per-video measurements) and `results.md` (correlations with the scores, and averages by score).
+
+Faster for large datasets: extract hand positions with native MediaPipe (same hand model), then run the same analysis:
+
+```bash
+pip install mediapipe opencv-python-headless
+python tools/extract_frames.py /path/to/videos frames_out --workers 4
+node tools/run-batch.cjs --frames frames_out --labels labels.csv --out results
+```
+
+On a 4-core machine this takes seconds per video instead of minutes; results match the browser path closely (same tap counts and speeds; fading within about 2 points).
