@@ -79,6 +79,33 @@ export function zigzag(s, th) {
   return ext;
 }
 
+export const SCORED_TAPS = 10;
+
+function metricsFor(taps) {
+  // Tap-to-tap intervals, peak to peak (robust to a still period before the first tap).
+  const durs = [];
+  for (let k = 1; k < taps.length; k++) if (!taps[k].crossesGap && !taps[k - 1].crossesGap) durs.push(taps[k].tPeak - taps[k - 1].tPeak);
+  const medDur = median(durs);
+  const span = taps[taps.length - 1].tPeak - taps[0].tPeak;
+  const amps = taps.map(c => c.amp), speeds = taps.map(c => c.openSpeed);
+  const first = amps.slice(0, 3), last = amps.slice(-3);
+  return {
+    taps: taps.length,
+    tapSeconds: span,
+    rate: (taps.length - 1) / span,                            // taps per second
+    ampMean: mean(amps),                                       // × hand size
+    ampCm: mean(taps.map(c => c.ampCm).filter(Number.isFinite)),
+    ampCV: sd(amps) / mean(amps) * 100,                        // % variability of tap size
+    ampFade: fadePercent(amps),                                // % change first→last tap (line fit)
+    firstLastRatio: mean(last) / mean(first),
+    speedMean: mean(speeds),                                   // hand sizes per second, opening
+    speedFade: fadePercent(speeds),
+    rhythmCV: durs.length > 2 ? sd(durs) / mean(durs) * 100 : NaN, // % variability of tap timing
+    hesitations: durs.filter(d => d > 1.8 * medDur && d <= 3 * medDur).length,
+    halts: durs.filter(d => d > 3 * medDur).length,
+  };
+}
+
 export function analyze(frames, opts = {}) {
   const issues = [];
   const add = (level, msg, fix) => issues.push({ level, msg, fix });
@@ -159,31 +186,9 @@ export function analyze(frames, opts = {}) {
   let grade = issues.some(i => i.level === 'retake') ? 'retake' : issues.length ? 'warn' : 'good';
 
   // ---- Metrics ----
-  let metrics = null;
-  if (taps.length >= 5) {
-    // Tap-to-tap intervals, peak to peak (robust to a still period before the first tap).
-    const durs = [];
-    for (let k = 1; k < taps.length; k++) if (!taps[k].crossesGap && !taps[k - 1].crossesGap) durs.push(taps[k].tPeak - taps[k - 1].tPeak);
-    const medDur = median(durs);
-    const span = taps[taps.length - 1].tPeak - taps[0].tPeak;
-    const amps = taps.map(c => c.amp), speeds = taps.map(c => c.openSpeed);
-    const first = amps.slice(0, 3), last = amps.slice(-3);
-    metrics = {
-      taps: taps.length,
-      tapSeconds: span,
-      rate: (taps.length - 1) / span,                            // taps per second
-      ampMean: mean(amps),                                       // × hand size
-      ampCm: mean(taps.map(c => c.ampCm).filter(Number.isFinite)),
-      ampCV: sd(amps) / mean(amps) * 100,                        // % variability of tap size
-      ampFade: fadePercent(amps),                                // % change first→last tap (line fit)
-      firstLastRatio: mean(last) / mean(first),
-      speedMean: mean(speeds),                                   // hand sizes per second, opening
-      speedFade: fadePercent(speeds),
-      rhythmCV: durs.length > 2 ? sd(durs) / mean(durs) * 100 : NaN, // % variability of tap timing
-      hesitations: durs.filter(d => d > 1.8 * medDur && d <= 3 * medDur).length,
-      halts: durs.filter(d => d > 3 * medDur).length,
-    };
-  }
+  // Scored on the first 10 taps, as in the MDS-UPDRS finger-tapping item (3.4).
+  // The whole recording is also measured, for longer-run fatigue.
+  const metrics = taps.length >= 5 ? { ...metricsFor(taps.slice(0, SCORED_TAPS)), all: metricsFor(taps) } : null;
 
   return {
     quality: { grade, issues, stats },

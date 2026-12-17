@@ -172,7 +172,7 @@ $('go').addEventListener('click', async () => {
     v.src = URL.createObjectURL(file);
     await once(v, 'loadedmetadata');
     if (!v.videoWidth) throw new Error('This video has no picture that the browser can read. Try recording with the normal camera app.');
-    if (!Number.isFinite(v.duration) || v.duration > 120) throw new Error('Please use a video shorter than 2 minutes (about 15 seconds is ideal).');
+    if (!Number.isFinite(v.duration) || v.duration > 120) throw new Error('Please use a video shorter than 2 minutes (about 12 seconds is ideal).');
     prev.width = 640; prev.height = Math.round(640 * v.videoHeight / v.videoWidth);
     status('Tracking the hand frame by frame… this takes about 2–4 times the video length.');
     const run = await track(v, p => { $('pbar').style.width = Math.round(p * 100) + '%'; });
@@ -195,7 +195,7 @@ $('go').addEventListener('click', async () => {
 // the hand is found, big enough, fully in frame and well lit, so bad recordings are caught early.
 let camStream = null, liveLoop = 0, recording = null, liveHist = [];
 const cam = $('cam');
-const RECORD_SECONDS = 15, COUNTDOWN = 3;
+const RECORD_SECONDS = 12, COUNTDOWN = 3;
 
 function stopCamera() {
   cancelAnimationFrame(liveLoop); liveLoop = 0;
@@ -259,7 +259,7 @@ function liveFrame() {
     } else if (!ready) {
       $('pstat').textContent = 'Fix the red items, then press Record.';
     } else {
-      $('pstat').textContent = 'All set. Press Record 15 seconds.';
+      $('pstat').textContent = 'All set. Press Record 12 seconds.';
     }
   }
   liveLoop = requestAnimationFrame(liveFrame);
@@ -319,19 +319,20 @@ function renderResult(r, rec) {
   if (m) {
     const fadeHi = m.ampFade <= -25, rhythmHi = m.rhythmCV >= 25;
     const tiles = [
-      ['Tapping speed', fmt(m.rate) + ' taps/s', m.taps + ' taps in ' + fmt(m.tapSeconds) + ' s. Slower tapping is one sign of bradykinesia.', false],
+      ['Tapping speed', fmt(m.rate) + ' taps/s', 'Over the first ' + m.taps + ' taps (' + fmt(m.tapSeconds) + ' s). Slower tapping is one sign of bradykinesia.', false],
       ['Tap size', Math.round(m.ampMean * 100) + '% of hand', 'Average opening between thumb and index, compared with your hand size' + (Number.isFinite(m.ampCm) ? ' (roughly ' + fmt(m.ampCm) + ' cm)' : '') + '.', false],
       ['Size fading', signed(m.ampFade) + '%', 'Change in tap size from the first tap to the last. Strongly negative means the taps got smaller.', fadeHi],
       ['Speed fading', signed(m.speedFade) + '%', 'Change in how fast the fingers open, first tap to last.', m.speedFade <= -25],
       ['Rhythm irregularity', fmt(m.rhythmCV, 0) + '%', 'How much the time between taps varies. Lower is steadier.', rhythmHi],
       ['Pauses', String(m.hesitations + m.halts), 'Gaps much longer than your usual tap (' + m.hesitations + ' hesitations, ' + m.halts + ' halts).', m.halts > 0],
     ];
-    h += '<div class="panel"><h2>Measurements</h2>' + describe(m).map(s => '<p>' + esc(s) + '</p>').join('') +
+    const A = m.all;
+    h += '<div class="panel"><h2>Measurements</h2><p class="note">Scored on the first ' + m.taps + ' taps, like the clinical test. Whole recording: ' + A.taps + ' taps, ' + fmt(A.rate) + ' taps/s, size fading ' + signed(A.ampFade) + '%.</p>' + describe(m).map(s => '<p>' + esc(s) + '</p>').join('') +
       '<div class="tiles">' + tiles.map(([k, v, d, hi]) => '<div class="tile' + (hi ? ' hi' : '') + '"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="d">' + d + '</div></div>').join('') + '</div></div>';
     const maxA = Math.max(...r.cycles.map(c => c.amp));
     h += '<div class="grid"><div class="panel"><h3>Finger opening over time</h3><p class="note">Each wave is one tap; pink dots are the widest point of each tap.</p><svg id="trace" role="img" aria-label="Line chart of the thumb–index opening over time"></svg></div>' +
-      '<div class="panel"><h3>Size of each tap, in order</h3><p class="note">Bars shrinking from left to right means the taps faded.</p><div class="bars" role="img" aria-label="Bar chart of tap sizes in order">' +
-      r.cycles.map((c, i) => '<i style="height:' + Math.max(2, c.amp / maxA * 100).toFixed(1) + '%"' + (i === r.cycles.length - 1 ? ' class="last"' : '') + ' title="Tap ' + (i + 1) + ': ' + Math.round(c.amp * 100) + '%"></i>').join('') +
+      '<div class="panel"><h3>Size of each tap, in order</h3><p class="note">Bars shrinking from left to right means the taps faded. Dark bars are the 10 scored taps.</p><div class="bars" role="img" aria-label="Bar chart of tap sizes in order">' +
+      r.cycles.map((c, i) => '<i style="height:' + Math.max(2, c.amp / maxA * 100).toFixed(1) + '%"' + (i >= 10 ? ' class="extra"' : '') + ' title="Tap ' + (i + 1) + ': ' + Math.round(c.amp * 100) + '%"></i>').join('') +
       '</div><div class="row note" style="justify-content:space-between"><span>first tap</span><span>last tap</span></div></div></div>';
   }
   h += '<div class="row"><button class="btn" id="again">Analyze another video</button><button class="btn alt" data-go2="cmp">Compare results</button></div>';
@@ -377,7 +378,7 @@ function save(r, fileName) {
     id: Date.now(), when: new Date().toLocaleString(), person: $('person').value.trim(), hand: $('hand').value, kind: $('kind').value, file: fileName,
     grade: q.grade, issues: q.issues.map(i => i.msg).join(' | '), seconds: +fmt(q.stats.duration), detected: Math.round(q.stats.detRate * 100), fps: Math.round(q.stats.sampleHz),
     ...(m ? {
-      taps: m.taps, rate: +fmt(m.rate, 2), size: Math.round(m.ampMean * 100), cm: +fmt(m.ampCm), sizeFade: Math.round(m.ampFade), speed: +fmt(m.speedMean, 2), speedFade: Math.round(m.speedFade),
+      allTaps: m.all.taps, allSizeFade: Math.round(m.all.ampFade), taps: m.taps, rate: +fmt(m.rate, 2), size: Math.round(m.ampMean * 100), cm: +fmt(m.ampCm), sizeFade: Math.round(m.ampFade), speed: +fmt(m.speedMean, 2), speedFade: Math.round(m.speedFade),
       rhythm: Math.round(m.rhythmCV), pauses: m.hesitations + m.halts, tapSizes: r.cycles.map(c => Math.round(c.amp * 100)).join(' '),
     } : {}),
   };
@@ -394,7 +395,7 @@ function renderTable() {
   for (const b of $('tbl').querySelectorAll('[data-del]')) b.addEventListener('click', () => { memRuns = memRuns.filter(r => r.id !== +b.dataset.del); store(memRuns); renderTable(); });
 }
 
-const CSV_KEYS = ['when', 'person', 'hand', 'kind', 'file', 'grade', 'issues', 'seconds', 'detected', 'fps', 'taps', 'rate', 'size', 'cm', 'sizeFade', 'speed', 'speedFade', 'rhythm', 'pauses', 'tapSizes'];
+const CSV_KEYS = ['when', 'person', 'hand', 'kind', 'file', 'grade', 'issues', 'seconds', 'detected', 'fps', 'taps', 'rate', 'size', 'cm', 'sizeFade', 'speed', 'speedFade', 'rhythm', 'pauses', 'allTaps', 'allSizeFade', 'tapSizes'];
 const csv = () => [CSV_KEYS.join(','), ...memRuns.map(r => CSV_KEYS.map(k => '"' + String(r[k] ?? '').replace(/"/g, '""') + '"').join(','))].join('\n');
 
 $('copy').addEventListener('click', async () => {

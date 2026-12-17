@@ -62,7 +62,7 @@ input,select{display:block;width:100%;margin-top:4px;font:16px "Red Hat Text",sa
 .bars i{flex:1;background:var(--band);border-radius:3px 3px 0 0;min-height:2px}
 :root[data-theme=dark] .bars i{background:#6f8fe0}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bars i{background:#6f8fe0}}
-.bars i.last{background:var(--acc)}
+.bars i.extra{opacity:.35}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:13px;color:var(--soft)}
@@ -81,7 +81,7 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
 <header>
   <div class="wrap">
     <h1>Finger tapping analyzer</h1>
-    <p>Record a 15-second video of finger tapping, and this page measures speed, tap size, fading and rhythm, the same features a neurologist judges by eye. The video is processed on your phone and never uploaded.</p>
+    <p>Record a 12-second video of finger tapping, and this page measures speed, tap size, fading and rhythm, the same features a neurologist judges by eye. The video is processed on your phone and never uploaded.</p>
     <nav role="tablist">
       <button role="tab" id="t-learn" aria-selected="true" data-tab="learn">1. Record</button>
       <button role="tab" id="t-run" aria-selected="false" data-tab="run">2. Analyze</button>
@@ -127,10 +127,10 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
         <div><svg viewBox="0 0 120 90"><rect x="1" y="1" width="118" height="88" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><use href="#hd" transform="translate(92 30) scale(1)"/></svg><span class="tag retake">Cut off</span></div>
       </div>
       <svg width="0" height="0" style="position:absolute"><defs><g id="hd" fill="#e8b896" stroke="#b27b55" stroke-width="1.5"><rect x="4" y="22" width="26" height="34" rx="9"/><rect x="5" y="0" width="6" height="26" rx="3"/><rect x="12" y="-3" width="6" height="28" rx="3"/><rect x="19" y="0" width="6" height="26" rx="3"/><rect x="25" y="6" width="5" height="20" rx="2.5"/><rect x="-6" y="26" width="6" height="20" rx="3" transform="rotate(-35 -3 36)"/></g></defs></svg>
-      <h2 style="margin-top:22px">Record (about 15 seconds)</h2>
+      <h2 style="margin-top:22px">Record (about 12 seconds)</h2>
       <ol class="steps">
         <li><b>Start recording, hold the hand still for 2 seconds.</b></li>
-        <li><b>Tap the index fingertip on the thumb tip 15 times</b>as <u>fast</u> and as <u>wide</u> as you can: open fully each time.</li>
+        <li><b>Tap the index fingertip on the thumb tip at least 10 times</b>as <u>fast</u> and as <u>wide</u> as you can: open fully each time. The first 10 taps are scored, like the clinical test.</li>
         <li><b>Stop.</b> Record each hand as a separate video.</li>
       </ol>
       <p class="note">Two ways to record: <b>film live</b> inside the page (it checks your framing before you start), or record with your normal camera app and upload the video (best quality, 60 fps).</p>
@@ -178,7 +178,7 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
       </label>
       <div class="row">
         <button class="btn" id="camon" disabled>Start camera</button>
-        <button class="btn" id="recbtn" disabled>Record 15 seconds</button>
+        <button class="btn" id="recbtn" disabled>Record 12 seconds</button>
         <button class="btn alt" id="camoff" hidden>Stop camera</button>
       </div>
 
