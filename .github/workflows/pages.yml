@@ -28,7 +28,7 @@ jobs:
       - name: Check the analysis on simulated tapping
         run: node tests/simulated-taps.mjs
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: .
       - id: deployment
