@@ -156,7 +156,7 @@ function liveFrame() {
     const res = landmarker.detectForVideo(cam, nextTs(now));
     const W = cam.videoWidth, H = cam.videoHeight;
     if (prev.width !== 640 || prev.height !== Math.round(640 * H / W)) { prev.width = 640; prev.height = Math.round(640 * H / W); }
-    const mirror = $('facing').value === 'user';
+    const mirror = camMirror;
     draw(cam, res.landmarks?.[0], mirror);
     const lumNow = liveHist.length % 6 === 0 ? brightness(cam) : NaN;
     const smp = sample(res, 0, W, H);
@@ -187,13 +187,56 @@ function liveFrame() {
   liveLoop = requestAnimationFrame(liveFrame);
 }
 
+// Camera choice: "f:user" / "f:environment" (phones), or "d:<deviceId>" (a specific camera, e.g. on a computer).
+let camMirror = true;
+async function openCamera(choice) {
+  const [kind, val] = [choice.slice(0, 2), choice.slice(2)];
+  const pick = kind === 'd:' ? { deviceId: { exact: val } } : { facingMode: val };
+  const tries = [
+    { ...pick, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
+    pick,                                   // some webcams refuse the size/fps request
+    true,                                   // any camera at all
+  ];
+  let last;
+  for (const video of tries) {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: false, video }); }
+    catch (e) { last = e; if (e.name === 'NotAllowedError' || e.name === 'SecurityError') break; }
+  }
+  throw last;
+}
+
+// After permission, list the real cameras so computers with several can choose.
+async function listCameras() {
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId);
+    const sel = $('facing'), cur = sel.value;
+    for (const o of [...sel.options]) if (o.value.startsWith('d:')) o.remove();
+    cams.forEach((c, i) => sel.add(new Option('Camera: ' + (c.label || 'camera ' + (i + 1)), 'd:' + c.deviceId)));
+    sel.value = [...sel.options].some(o => o.value === cur) ? cur : sel.options[0].value;
+  } catch {}
+}
+
+const CAM_ERRORS = {
+  NotAllowedError: 'Camera permission was refused. Click the camera or lock icon in the address bar, allow the camera for this site, then press Start camera again.',
+  SecurityError: 'The browser blocked the camera here. Open the page directly in Chrome, Edge or Safari (not inside another app), at https://mohalmouie-beep.github.io/fingertap/.',
+  NotSupportedError: 'The browser did not allow the camera. Allow camera access for this site (camera or lock icon in the address bar), and open the page directly in Chrome, Edge or Safari, not inside another app.',
+  NotFoundError: 'No camera was found. Connect a webcam, or upload a video instead.',
+  NotReadableError: 'The camera is busy or blocked by the system. Close other apps using it (Zoom, Teams, FaceTime, the Camera app) and try again. On a Mac, also check System Settings → Privacy & Security → Camera for your browser.',
+  AbortError: 'The camera could not start. Close other apps using it and try again.',
+  OverconstrainedError: 'This camera could not be opened with the chosen settings. Pick another camera in the list and try again.',
+};
+
 $('camon').addEventListener('click', async () => {
   if (!landmarker || camStream) return;
+  $('camerr').innerHTML = '';
   try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot open the camera here. Use Safari or Chrome, or upload a video instead.');
-    camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: $('facing').value, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(''), { name: 'SecurityError' });
+    camStream = await openCamera($('facing').value);
+    const settings = camStream.getVideoTracks()[0]?.getSettings?.() || {};
+    camMirror = settings.facingMode !== 'environment' && $('facing').value !== 'f:environment';
     cam.srcObject = camStream;
     await cam.play();
+    listCameras();
     $('out').innerHTML = ''; $('pbar').style.width = '0%';
     $('checks').hidden = false; $('camoff').hidden = false; updateGo();
     liveHist = [];
@@ -201,8 +244,7 @@ $('camon').addEventListener('click', async () => {
   } catch (e) {
     console.error(e);
     stopCamera();
-    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
-    $('out').innerHTML = '<div class="panel"><div class="err">' + (denied ? 'Camera permission was refused. Allow camera access for this site in your browser settings, then try again.' : esc(e.message || e)) + '</div></div>';
+    $('camerr').innerHTML = '<div class="err">' + esc(CAM_ERRORS[e?.name] || ('The camera could not start: ' + (e?.message || e?.name || e) + '. Try another browser, or upload a video instead.')) + '</div>';
   }
 });
 $('camoff').addEventListener('click', stopCamera);

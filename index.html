@@ -172,15 +172,16 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
       <div id="loaderr"></div>
 
       <h2 style="margin-top:18px">Film live</h2>
-      <p class="note">Alone? Use the front camera so you can see the screen. A friend holding the phone? Use the back camera.</p>
+      <p class="note">Alone? Use the front camera so you can see the screen. A friend holding the phone? Use the back camera. On a computer, the webcam works too: put it at hand height, about 40 cm away.</p>
       <label>Camera
-        <select id="facing"><option value="user">Front (selfie)</option><option value="environment">Back</option></select>
+        <select id="facing"><option value="f:user">Front (selfie) / computer webcam</option><option value="f:environment">Back</option></select>
       </label>
       <div class="row">
         <button class="btn" id="camon" disabled>Start camera</button>
         <button class="btn" id="recbtn" disabled>Record 12 seconds</button>
         <button class="btn alt" id="camoff" hidden>Stop camera</button>
       </div>
+      <div id="camerr" role="alert"></div>
 
       <h2 style="margin-top:22px">Or upload a video</h2>
       <label>Video file
