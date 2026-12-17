@@ -1,6 +1,6 @@
 # Finger tapping analyzer (prototype)
 
-A web page that measures the MDS-UPDRS finger-tapping task from a phone video. Hand tracking (MediaPipe Hand Landmarker) runs in the browser; the video never leaves the device. Research prototype, not a medical device.
+A web page that measures the MDS-UPDRS finger-tapping task from a phone video, either filmed live in the page (with a live framing checklist) or uploaded. Hand tracking (MediaPipe Hand Landmarker) runs in the browser; the video never leaves the device. Research prototype, not a medical device.
 
 ## Files
 

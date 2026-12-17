@@ -146,8 +146,11 @@ export function analyze(frames, opts = {}) {
   if (Number.isFinite(hs) && hs < 0.05) add('retake', 'The hand is very small in the picture.', 'Move the phone closer: the hand should fill about a third of the frame.');
   else if (Number.isFinite(hs) && hs < 0.08) add('warn', 'The hand is small in the picture.', 'Move the phone a little closer.');
   if (edgeFrac > 0.1) add('warn', 'The hand touched the edge of the frame in ' + Math.round(edgeFrac * 100) + '% of frames.', 'Center the hand with space around it.');
-  if (sampleHz > 0 && sampleHz < 15) add('retake', 'Only ' + sampleHz.toFixed(0) + ' frames per second could be analyzed: too few to follow fast taps.', 'Record at 30 or 60 fps. If your phone is slow, close other apps and try again.');
-  else if (sampleHz > 0 && sampleHz < 24) add('warn', 'Only ' + sampleHz.toFixed(0) + ' frames per second were analyzed. Fast taps may be missed.', 'Record at 60 fps if your phone allows it.');
+  const fpsFix = opts.live
+    ? 'Your phone could not track faster live. Record with the normal camera app and upload the video instead: then every frame is analyzed.'
+    : 'Record at 30 or 60 fps. If your phone is slow, close other apps and try again.';
+  if (sampleHz > 0 && sampleHz < 15) add('retake', 'Only ' + sampleHz.toFixed(0) + ' frames per second could be analyzed: too few to follow fast taps.', fpsFix);
+  else if (sampleHz > 0 && sampleHz < 24) add('warn', 'Only ' + sampleHz.toFixed(0) + ' frames per second were analyzed. Fast taps may be missed.', opts.live ? fpsFix : 'Record at 60 fps if your phone allows it.');
   const ampMed3 = median(taps.map(c => c.amp)), ampMed2 = median(taps.map(c => c.amp2));
   if (taps.length >= 5 && ampMed2 / ampMed3 < 0.45) add('warn', 'The camera sees the thumb–index gap at a poor angle, so part of the opening is hidden.', 'Turn your palm toward the camera a little more, so the opening is seen from the front.');
   const gapTaps = taps.filter(c => c.crossesGap).length;

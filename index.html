@@ -69,6 +69,8 @@ th{font-size:13px;color:var(--soft)}
 td button{background:none;border:0;color:var(--acc);font:inherit;cursor:pointer;min-height:44px;padding:0 4px}
 pre,.scroll{overflow-x:auto}
 textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px}
+.checks{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px;font-size:15px}
+.checks li{padding:6px 10px;border-radius:8px;background:#ffd9e6;color:#8a0a3a}.checks li.y{background:#d8f3e6;color:#064d35}
 .err{background:#ffd9e6;color:#8a0a3a;border-radius:10px;padding:12px 14px;margin-top:10px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
@@ -131,6 +133,7 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
         <li><b>Tap the index fingertip on the thumb tip 15 times</b>as <u>fast</u> and as <u>wide</u> as you can: open fully each time.</li>
         <li><b>Stop.</b> Record each hand as a separate video.</li>
       </ol>
+      <p class="note">Two ways to record: <b>film live</b> inside the page (it checks your framing before you start), or record with your normal camera app and upload the video (best quality, 60 fps).</p>
       <p class="note">Tip: do one practice video first and analyze it. The page tells you exactly what to fix if the video is not usable.</p>
     </div>
   </div>
@@ -152,10 +155,7 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
 <section id="run" hidden>
   <div class="grid">
     <div class="panel">
-      <h2>Choose a video</h2>
-      <label>Video file
-        <input type="file" id="file" accept="video/*">
-      </label>
+      <h2>Who and what</h2>
       <label>Person (name or initials)
         <input id="person" placeholder="e.g. M.A." autocomplete="off">
       </label>
@@ -167,18 +167,36 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
           <select id="kind"><option>A · Normal</option><option>B · Slow on purpose</option><option>C · Fading</option><option>Other</option></select>
         </label>
       </div>
-      <button class="btn" id="go" disabled>Analyze</button>
-      <div id="engine" class="note" style="margin-top:10px">Loading the hand-tracking engine…</div>
+      <div id="engine" class="note">Loading the hand-tracking engine…</div>
       <div class="bar" id="ebar"><i></i></div>
       <div id="loaderr"></div>
+
+      <h2 style="margin-top:18px">Film live</h2>
+      <p class="note">Alone? Use the front camera so you can see the screen. A friend holding the phone? Use the back camera.</p>
+      <label>Camera
+        <select id="facing"><option value="user">Front (selfie)</option><option value="environment">Back</option></select>
+      </label>
+      <div class="row">
+        <button class="btn" id="camon" disabled>Start camera</button>
+        <button class="btn" id="recbtn" disabled>Record 15 seconds</button>
+        <button class="btn alt" id="camoff" hidden>Stop camera</button>
+      </div>
+
+      <h2 style="margin-top:22px">Or upload a video</h2>
+      <label>Video file
+        <input type="file" id="file" accept="video/*">
+      </label>
+      <button class="btn" id="go" disabled>Analyze video</button>
     </div>
     <div class="panel">
       <h2>Tracking view</h2>
-      <canvas id="prev" width="640" height="360" aria-label="Video frame with the tracked hand drawn on top"></canvas>
+      <canvas id="prev" width="640" height="360" aria-label="Camera or video frame with the tracked hand drawn on top"></canvas>
+      <ul class="checks" id="checks" hidden></ul>
       <div class="bar"><i id="pbar"></i></div>
-      <div id="pstat" class="note">Pick a video and press Analyze. The thumb and index finger are drawn in pink while it works: check they follow your fingers.</div>
+      <div id="pstat" class="note">Start the camera or pick a video. The thumb and index finger are drawn in pink: check they follow your fingers.</div>
     </div>
   </div>
+  <video id="cam" muted playsinline autoplay style="display:none"></video>
   <video id="vid" muted playsinline style="display:none"></video>
   <div id="out"></div>
 </section>

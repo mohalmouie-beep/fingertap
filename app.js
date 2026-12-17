@@ -11,6 +11,7 @@ const signed = (x, d = 0) => Number.isFinite(x) ? (x > 0 ? '+' : '') + x.toFixed
 function show(tab) {
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   for (const s of ['learn', 'run', 'cmp']) $(s).hidden = s !== tab;
+  if (tab !== 'run' && camStream) stopCamera();
   if (tab === 'cmp') renderTable();
   window.scrollTo({ top: 0 });
 }
@@ -41,7 +42,8 @@ async function loadEngine() {
     const fileset = await FilesetResolver.forVisionTasks(new URL('wasm', import.meta.url).href);
     engineMsg('Downloading the hand model…', 0.1);
     const model = await fetchBytes(new URL('models/hand_landmarker.task', import.meta.url).href, (g, t) =>
-      engineMsg('Downloading the hand model… ' + (g / 1e6).toFixed(1) + (t ? ' of ' + (t / 1e6).toFixed(1) : '') + ' MB', t ? 0.1 + 0.85 * g / t : null));
+      // The server may send the file compressed: then the announced size is smaller than what arrives.
+      engineMsg('Downloading the hand model… ' + (g / 1e6).toFixed(1) + ' MB', t && g <= t ? 0.1 + 0.85 * g / t : null));
     const make = delegate => HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetBuffer: model, delegate }, runningMode: 'VIDEO', numHands: 1,
       minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
@@ -57,7 +59,7 @@ async function loadEngine() {
 }
 loadEngine();
 
-const updateGo = () => { $('go').disabled = !(landmarker && $('file').files.length); };
+const updateGo = () => { $('go').disabled = !(landmarker && $('file').files.length) || busy; $('camon').disabled = !landmarker || busy || !!camStream; };
 $('file').addEventListener('change', updateGo);
 
 // ---------------- Per-frame measurements ----------------
@@ -92,10 +94,12 @@ function brightness(v) {
 }
 
 const prev = $('prev'), pctx = prev.getContext('2d');
-function draw(v, lm) {
+function draw(v, lm, mirror = false) {
+  if (mirror) { pctx.save(); pctx.translate(prev.width, 0); pctx.scale(-1, 1); }
   pctx.drawImage(v, 0, 0, prev.width, prev.height);
+  if (mirror) pctx.restore();
   if (!lm) return;
-  const P = p => [p.x * prev.width, p.y * prev.height];
+  const P = p => [(mirror ? 1 - p.x : p.x) * prev.width, p.y * prev.height];
   pctx.lineWidth = 3; pctx.strokeStyle = 'rgba(255,255,255,.8)';
   for (const [a, b] of FINGERS) { pctx.beginPath(); pctx.moveTo(...P(lm[a])); pctx.lineTo(...P(lm[b])); pctx.stroke(); }
   pctx.strokeStyle = '#e0115f'; pctx.lineWidth = 5;
@@ -159,6 +163,7 @@ $('go').addEventListener('click', async () => {
   if (busy || !landmarker) return;
   const file = $('file').files[0];
   if (!file) return;
+  if (camStream) stopCamera();
   busy = true; $('go').disabled = true; $('out').innerHTML = '';
   const v = $('vid');
   const status = t => { $('pstat').textContent = t; };
@@ -183,6 +188,119 @@ $('go').addEventListener('click', async () => {
     v.pause(); busy = false; updateGo();
   }
 });
+
+
+// ---------------- Live filming ----------------
+// The camera frames are tracked as they arrive. Before recording, a checklist shows whether
+// the hand is found, big enough, fully in frame and well lit, so bad recordings are caught early.
+let camStream = null, liveLoop = 0, recording = null, liveHist = [];
+const cam = $('cam');
+const RECORD_SECONDS = 15, COUNTDOWN = 3;
+
+function stopCamera() {
+  cancelAnimationFrame(liveLoop); liveLoop = 0;
+  camStream?.getTracks().forEach(t => t.stop()); camStream = null;
+  recording = null;
+  $('checks').hidden = true; $('recbtn').disabled = true; $('camoff').hidden = true;
+  updateGo();
+}
+
+function renderChecks() {
+  const now = performance.now();
+  liveHist = liveHist.filter(h => now - h.at < 1500);
+  const found = liveHist.filter(h => h.ok);
+  const rate = liveHist.length ? found.length / liveHist.length : 0;
+  const hs = found.length ? found.reduce((a, h) => a + h.hs, 0) / found.length : 0;
+  const edge = found.some(h => h.edge);
+  const lums = liveHist.map(h => h.lum).filter(Number.isFinite);
+  const lum = lums.length ? lums.reduce((a, b) => a + b, 0) / lums.length : NaN;
+  const fps = liveHist.length / 1.5;
+  const items = [
+    [rate > 0.9, rate > 0.9 ? 'Hand found' : 'Show one hand'],
+    [hs >= 0.08, hs >= 0.08 ? 'Close enough' : 'Move closer'],
+    [found.length > 0 && !edge, edge ? 'Hand touches the edge' : 'Fully in frame'],
+    [!(lum < 60), lum < 60 ? 'Too dark' : 'Light OK'],
+    [fps >= 20, fps >= 20 ? 'Tracking ' + Math.round(fps) + ' fps' : 'Slow tracking (' + Math.round(fps) + ' fps)'],
+  ];
+  $('checks').innerHTML = items.map(([y, t]) => '<li' + (y ? ' class="y"' : '') + '>' + (y ? '✓ ' : '✗ ') + esc(t) + '</li>').join('');
+  return items.slice(0, 4).every(i => i[0]);
+}
+
+function liveFrame() {
+  if (!camStream) return;
+  if (cam.readyState >= 2) {
+    const now = performance.now();
+    tsBase = Math.max(tsBase + 1, Math.round(now));
+    const res = landmarker.detectForVideo(cam, tsBase);
+    const W = cam.videoWidth, H = cam.videoHeight;
+    if (prev.width !== 640 || prev.height !== Math.round(640 * H / W)) { prev.width = 640; prev.height = Math.round(640 * H / W); }
+    const mirror = $('facing').value === 'user';
+    draw(cam, res.landmarks?.[0], mirror);
+    const lumNow = liveHist.length % 6 === 0 ? brightness(cam) : NaN;
+    const smp = sample(res, 0, W, H);
+    liveHist.push({ at: now, ok: smp.ok, hs: smp.hs, edge: smp.edge, lum: lumNow });
+    const ready = renderChecks();
+    if (!recording) $('recbtn').disabled = false;
+    if (recording) {
+      const el = (now - recording.start) / 1000;
+      if (el < 0) {
+        pctx.fillStyle = 'rgba(11,31,75,.55)'; pctx.fillRect(0, 0, prev.width, prev.height);
+        pctx.fillStyle = '#fff'; pctx.font = '700 120px "Red Hat Display", sans-serif'; pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
+        pctx.fillText(String(Math.ceil(-el)), prev.width / 2, prev.height / 2);
+        $('pstat').textContent = 'Get ready: hold your hand still. Tap as fast and as wide as you can when the count ends.';
+      } else {
+        smp.t = el; if (Number.isFinite(lumNow)) smp.lum = lumNow;
+        recording.frames.push(smp);
+        pctx.fillStyle = '#e0115f'; pctx.beginPath(); pctx.arc(24, 24, 10, 0, 7); pctx.fill();
+        $('pbar').style.width = Math.min(100, el / RECORD_SECONDS * 100) + '%';
+        $('pstat').textContent = 'Recording… ' + Math.max(0, Math.ceil(RECORD_SECONDS - el)) + ' s left. Tap fast and wide!';
+        if (el >= RECORD_SECONDS) { finishLive(); return; }
+      }
+    } else if (!ready) {
+      $('pstat').textContent = 'Fix the red items, then press Record.';
+    } else {
+      $('pstat').textContent = 'All set. Press Record 15 seconds.';
+    }
+  }
+  liveLoop = requestAnimationFrame(liveFrame);
+}
+
+$('camon').addEventListener('click', async () => {
+  if (!landmarker || camStream) return;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot open the camera here. Use Safari or Chrome, or upload a video instead.');
+    camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: $('facing').value, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    cam.srcObject = camStream;
+    await cam.play();
+    $('out').innerHTML = ''; $('pbar').style.width = '0%';
+    $('checks').hidden = false; $('camoff').hidden = false; updateGo();
+    liveHist = [];
+    liveLoop = requestAnimationFrame(liveFrame);
+  } catch (e) {
+    console.error(e);
+    stopCamera();
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    $('out').innerHTML = '<div class="panel"><div class="err">' + (denied ? 'Camera permission was refused. Allow camera access for this site in your browser settings, then try again.' : esc(e.message || e)) + '</div></div>';
+  }
+});
+$('camoff').addEventListener('click', stopCamera);
+$('facing').addEventListener('change', () => { if (camStream) { stopCamera(); $('camon').click(); } });
+
+$('recbtn').addEventListener('click', () => {
+  if (!camStream || recording) return;
+  recording = { start: performance.now() + COUNTDOWN * 1000, frames: [] };
+  $('recbtn').disabled = true;
+});
+
+function finishLive() {
+  const frames = recording.frames;
+  const fps = camStream?.getVideoTracks()[0]?.getSettings?.().frameRate;
+  stopCamera();
+  const result = analyze(frames, { nativeFps: fps, live: true });
+  $('pstat').textContent = 'Done. ' + frames.length + ' frames analyzed live.';
+  const rec = save(result, 'live recording');
+  renderResult(result, rec);
+}
 
 // ---------------- Results ----------------
 const GRADE = {
