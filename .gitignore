@@ -1,0 +1,4 @@
+# Third-party files downloaded by scripts/fetch-vendor.sh
+lib/
+wasm/
+models/

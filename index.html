@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finger tapping analyzer</title>
+<meta name="claude:search" content="A research prototype that measures finger tapping from a phone video, the way a neurologist tests movement speed. It walks you through recording a video, tracks the thumb and index finger in the browser, and reports tapping speed, tap size, fading and rhythm with charts. Saved runs can be compared side by side and copied as a table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1d40);--ink:light-dark(#0b1f4b,#e6ebf7);--soft:light-dark(#4a5878,#a9b5d3);--line:light-dark(#d5dbe8,#24345e);--band:#0b1f4b;--acc:#e0115f;--ok:#0a7d55;--warn:#b26a00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0 0 .4em}
+h1{font-size:clamp(30px,6vw,46px)}h2{font-size:clamp(22px,4vw,28px)}h3{font-size:18px}
+p{margin:0 0 .8em}
+header{background:var(--band);color:#fff;padding:28px 16px 0}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+header .wrap{padding:0}
+header p{color:#c9d3ee;max-width:62ch}
+nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
+nav button{flex:none;background:transparent;color:#c9d3ee;border:0;border-radius:10px 10px 0 0;padding:12px 18px;font:700 16px "Red Hat Text",sans-serif;min-height:48px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+nav button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{padding:24px 0 60px}
+section[hidden]{display:none}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+.steps li{counter-increment:s;position:relative;padding:0 0 14px 44px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--band);color:#fff;font:700 15px/30px "Red Hat Display",sans-serif;text-align:center}
+:root[data-theme=dark] .steps li::before{background:#2d4a92}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .steps li::before{background:#2d4a92}}
+.steps b{display:block}
+.note{color:var(--soft);font-size:14px}
+.frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center;font-size:14px}
+.frames svg{width:100%;height:auto;display:block;margin-bottom:4px}
+.tag{display:inline-block;font-weight:700;border-radius:6px;padding:1px 8px;font-size:14px}
+.tag.good{background:#d8f3e6;color:#064d35}.tag.warn{background:#ffecc7;color:#6b3f00}.tag.retake{background:#ffd9e6;color:#8a0a3a}
+.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.plan div{border:1px solid var(--line);border-radius:10px;padding:14px}
+.plan strong{font-family:"Red Hat Display",sans-serif;font-size:20px;color:var(--acc);display:block}
+label{display:block;font-weight:500;margin-bottom:12px}
+input,select{display:block;width:100%;margin-top:4px;font:16px "Red Hat Text",sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:46px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 22px;border-radius:12px;border:0;background:var(--acc);color:#fff;font:700 16px "Red Hat Text",sans-serif;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#prev{width:100%;max-height:52vh;object-fit:contain;background:#000;border-radius:10px;display:block}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:12px;padding:14px}
+.tile .v{font:700 26px/1.1 "Red Hat Display",sans-serif;margin:4px 0}
+.tile .k{font-weight:700}
+.tile .d{color:var(--soft);font-size:14px}
+.tile.hi .v{color:var(--acc)}
+.issues{margin:10px 0 0;padding-left:20px}.issues li{margin-bottom:8px}.issues span{color:var(--soft);display:block}
+#trace{width:100%;height:220px;display:block}
+.bars{display:flex;align-items:flex-end;gap:3px;height:140px;border-bottom:1px solid var(--line);padding-top:6px}
+.bars i{flex:1;background:var(--band);border-radius:3px 3px 0 0;min-height:2px}
+:root[data-theme=dark] .bars i{background:#6f8fe0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bars i{background:#6f8fe0}}
+.bars i.last{background:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--soft)}
+td button{background:none;border:0;color:var(--acc);font:inherit;cursor:pointer;min-height:44px;padding:0 4px}
+pre,.scroll{overflow-x:auto}
+textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px}
+.err{background:#ffd9e6;color:#8a0a3a;border-radius:10px;padding:12px 14px;margin-top:10px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Finger tapping analyzer</h1>
+    <p>Record a 15-second video of finger tapping, and this page measures speed, tap size, fading and rhythm, the same features a neurologist judges by eye. The video is processed on your phone and never uploaded.</p>
+    <nav role="tablist">
+      <button role="tab" id="t-learn" aria-selected="true" data-tab="learn">1. Record</button>
+      <button role="tab" id="t-run" aria-selected="false" data-tab="run">2. Analyze</button>
+      <button role="tab" id="t-cmp" aria-selected="false" data-tab="cmp">3. Compare</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ============ 1. TUTORIAL ============ -->
+<section id="learn">
+  <div class="grid">
+    <div class="panel">
+      <h2>Set up (1 minute)</h2>
+      <svg viewBox="0 0 360 170" role="img" aria-label="A phone standing on a table, pointed at a raised hand about 30 to 50 centimetres away, with a lamp in front of the hand">
+        <rect x="0" y="150" width="360" height="6" rx="3" fill="#9aa6c2"/>
+        <rect x="30" y="55" width="52" height="95" rx="9" fill="#0b1f4b"/><rect x="36" y="63" width="40" height="76" rx="4" fill="#3b5aa8"/><circle cx="56" cy="70" r="4" fill="#e0115f"/>
+        <path d="M84 98 L232 98" stroke="#e0115f" stroke-width="2.5" stroke-dasharray="6 6"/>
+        <text x="158" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">30–50 cm</text>
+        <g fill="#e8b896" stroke="#b27b55" stroke-width="2">
+          <rect x="248" y="78" width="46" height="72" rx="16"/>
+          <rect x="250" y="34" width="11" height="50" rx="5.5"/><rect x="263" y="26" width="11" height="56" rx="5.5"/><rect x="276" y="32" width="11" height="52" rx="5.5"/><rect x="288" y="44" width="10" height="42" rx="5"/>
+          <rect x="226" y="84" width="11" height="38" rx="5.5" transform="rotate(-35 231 103)"/>
+        </g>
+        <circle cx="330" cy="30" r="13" fill="#ffd34d"/><path d="M323 46h14" stroke="#9aa6c2" stroke-width="4"/>
+        <text x="330" y="70" text-anchor="middle" font-size="12" fill="currentColor">light</text>
+      </svg>
+      <ol class="steps">
+        <li><b>Light in front of the hand</b>Face a window or lamp. Avoid a bright window behind the hand.</li>
+        <li><b>Phone held still</b>Lean it against a cup or book, or ask a friend to hold it. Use the back camera.</li>
+        <li><b>60 fps if you can</b><span class="note">iPhone: Settings → Camera → Record Video → 1080p at 60 fps. Android: in the camera app's video settings. 30 fps also works.</span></li>
+        <li><b>Hand fills about a third of the frame</b>Whole hand visible, space around it, plain background. Only one hand in view.</li>
+        <li><b>Palm toward the camera, turned slightly</b>so the camera clearly sees the gap between thumb and index finger open and close.</li>
+      </ol>
+    </div>
+
+    <div class="panel">
+      <h2>Framing check</h2>
+      <div class="frames">
+        <div><svg viewBox="0 0 120 90"><rect x="1" y="1" width="118" height="88" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><use href="#hd" transform="translate(42 18) scale(1)"/></svg><span class="tag good">Good</span></div>
+        <div><svg viewBox="0 0 120 90"><rect x="1" y="1" width="118" height="88" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><use href="#hd" transform="translate(54 38) scale(.38)"/></svg><span class="tag retake">Too far</span></div>
+        <div><svg viewBox="0 0 120 90"><rect x="1" y="1" width="118" height="88" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><use href="#hd" transform="translate(92 30) scale(1)"/></svg><span class="tag retake">Cut off</span></div>
+      </div>
+      <svg width="0" height="0" style="position:absolute"><defs><g id="hd" fill="#e8b896" stroke="#b27b55" stroke-width="1.5"><rect x="4" y="22" width="26" height="34" rx="9"/><rect x="5" y="0" width="6" height="26" rx="3"/><rect x="12" y="-3" width="6" height="28" rx="3"/><rect x="19" y="0" width="6" height="26" rx="3"/><rect x="25" y="6" width="5" height="20" rx="2.5"/><rect x="-6" y="26" width="6" height="20" rx="3" transform="rotate(-35 -3 36)"/></g></defs></svg>
+      <h2 style="margin-top:22px">Record (about 15 seconds)</h2>
+      <ol class="steps">
+        <li><b>Start recording, hold the hand still for 2 seconds.</b></li>
+        <li><b>Tap the index fingertip on the thumb tip 15 times</b>as <u>fast</u> and as <u>wide</u> as you can: open fully each time.</li>
+        <li><b>Stop.</b> Record each hand as a separate video.</li>
+      </ol>
+      <p class="note">Tip: do one practice video first and analyze it. The page tells you exactly what to fix if the video is not usable.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Test plan: 3 videos per person</h2>
+    <p>This checks that the measurements see real differences. Record the same hand three ways, and label each when you analyze it.</p>
+    <div class="plan">
+      <div><strong>A · Normal</strong>Your best effort: fast and wide.</div>
+      <div><strong>B · Slow on purpose</strong>About one tap per second, still wide.</div>
+      <div><strong>C · Fading</strong>Start big, then let each tap get smaller, until tiny.</div>
+    </div>
+    <p style="margin-top:14px">Expected: B shows a much lower speed than A. C shows a strongly negative <b>size fading</b> number. If that is what you see, the prototype works. When done, open <b>Compare results</b>, press <b>Copy all results</b> and paste them into the chat.</p>
+    <button class="btn" data-go="run">Go to step 2: analyze a video</button>
+  </div>
+</section>
+
+<!-- ============ 2. ANALYZE ============ -->
+<section id="run" hidden>
+  <div class="grid">
+    <div class="panel">
+      <h2>Choose a video</h2>
+      <label>Video file
+        <input type="file" id="file" accept="video/*">
+      </label>
+      <label>Person (name or initials)
+        <input id="person" placeholder="e.g. M.A." autocomplete="off">
+      </label>
+      <div class="grid" style="gap:12px">
+        <label>Hand
+          <select id="hand"><option>Right</option><option>Left</option></select>
+        </label>
+        <label>Type of recording
+          <select id="kind"><option>A · Normal</option><option>B · Slow on purpose</option><option>C · Fading</option><option>Other</option></select>
+        </label>
+      </div>
+      <button class="btn" id="go" disabled>Analyze</button>
+      <div id="engine" class="note" style="margin-top:10px">Loading the hand-tracking engine…</div>
+      <div class="bar" id="ebar"><i></i></div>
+      <div id="loaderr"></div>
+    </div>
+    <div class="panel">
+      <h2>Tracking view</h2>
+      <canvas id="prev" width="640" height="360" aria-label="Video frame with the tracked hand drawn on top"></canvas>
+      <div class="bar"><i id="pbar"></i></div>
+      <div id="pstat" class="note">Pick a video and press Analyze. The thumb and index finger are drawn in pink while it works: check they follow your fingers.</div>
+    </div>
+  </div>
+  <video id="vid" muted playsinline style="display:none"></video>
+  <div id="out"></div>
+</section>
+
+<!-- ============ 3. COMPARE ============ -->
+<section id="cmp" hidden>
+  <div class="panel">
+    <h2>Saved results</h2>
+    <p class="note">Results are saved in this browser only. Use “Copy all results” to send them.</p>
+    <div class="scroll" id="tbl"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="copy">Copy all results</button>
+      <button class="btn alt" id="clear">Delete all</button>
+      <span id="copied" class="note" role="status"></span>
+    </div>
+    <div id="copybox"></div>
+  </div>
+</section>
+
+<p class="wrap note" style="padding-bottom:30px">Research prototype, not a medical device. The numbers are not a diagnosis and have not been validated against neurologists yet.</p>
+</main>
+
+<script type="module" src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
