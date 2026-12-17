@@ -131,7 +131,7 @@ async function fromVideos() {
   const usable = joined.filter(r => r.grade !== 'retake');
   const subjects = new Set(usable.map(r => r.label.subject).filter(Boolean));
   let md = `# Agreement with clinician scores\n\nVideos analysed: ${rows.length}. Matched to a score: ${joined.length}. Usable (not "record again"): ${usable.length}${subjects.size ? `, from ${subjects.size} people` : ''}.\n\n`;
-  md += 'Spearman rank correlation between each measurement and the clinician score (0 = normal, 4 = severe). A good measure of bradykinesia should correlate clearly: speed, size and opening speed negatively; fading, irregularity and pauses positively.\n\n| Measurement | rho | p | n |\n|---|---|---|---|\n';
+  md += 'Spearman rank correlation between each measurement and the clinician score (0 = normal, 4 = severe). Expected direction with worse scores: speed, size and opening speed go down (negative rho); fading values become more negative (negative rho); irregularity and pauses go up (positive rho).\n\n| Measurement | rho | p | n |\n|---|---|---|---|\n';
   for (const [k, name] of METRICS) {
     const pts = usable.filter(r => Number.isFinite(r[k]));
     if (pts.length < 5) { md += `| ${name} | – | – | ${pts.length} |\n`; continue; }
