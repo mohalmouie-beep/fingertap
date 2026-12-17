@@ -5,9 +5,11 @@ A web page that measures the MDS-UPDRS finger-tapping task from a phone video, e
 ## Files
 
 - `index.html`: page, styles and the built-in recording tutorial.
-- `app.js`: loads the hand tracker, steps through the video frame by frame, draws the tracking view, shows results, saves runs in the browser and copies them as CSV.
+- `app.js`: page logic: live filming with a framing checklist, video upload, tracking view, results, saved runs and CSV copy.
+- `tracker.js`: hand tracking shared by the page and the batch runner: creates the MediaPipe hand landmarker, per-frame measurements, frame-by-frame video tracking.
 - `analysis.js`: pure analysis (no DOM). Per-frame thumb–index distance normalised by hand size → tap detection (zig-zag with a reversal threshold) → speed, tap size, size/speed fading (line fit, first to last tap), rhythm variability, hesitations and halts, plus recording-quality checks.
 - `tests/simulated-taps.mjs`: checks the analysis on simulated normal, slow, fading, paused and noisy tapping. Run with `node tests/simulated-taps.mjs`.
+- `tools/run-batch.cjs` + `tools/batch.html`: runs the same analysis on a folder of videos in a headless browser and, given a `labels.csv` of clinician scores (`video,score,subject`), reports how each measurement correlates with them. Use it on restricted datasets on your own machine only.
 - `scripts/fetch-vendor.sh`: downloads the third-party files the page needs into `lib/`, `wasm/` and `models/` (not stored in git).
 
 ## Run locally
@@ -18,3 +20,13 @@ python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
 Every push to `main` publishes the page to GitHub Pages (`.github/workflows/pages.yml`), downloading the MediaPipe files during publishing.
+
+## Validate against clinician scores (batch)
+
+```bash
+bash scripts/fetch-vendor.sh
+npm i -D playwright && npx playwright install chromium   # once
+node tools/run-batch.cjs --videos /path/to/finger_tapping_videos --labels labels.csv --out results
+```
+
+Writes `results.csv` (per-video measurements) and `results.md` (correlations with the scores, and averages by score).

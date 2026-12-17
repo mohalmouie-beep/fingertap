@@ -2,3 +2,6 @@
 lib/
 wasm/
 models/
+node_modules/
+results*.csv
+results*.md

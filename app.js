@@ -1,5 +1,6 @@
 // Finger tapping analyzer: UI, on-device hand tracking (MediaPipe), results and saved runs.
 import { analyze, describe } from './analysis.js';
+import { FINGERS, createLandmarker, nextTs, sample, brightness, trackVideo } from './tracker.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -38,17 +39,11 @@ async function fetchBytes(url, onProgress) {
 async function loadEngine() {
   try {
     engineMsg('Loading the hand-tracking engine (about 17 MB, first time only)…', 0.02);
-    const { FilesetResolver, HandLandmarker } = await import('./lib/vision_bundle.mjs');
-    const fileset = await FilesetResolver.forVisionTasks(new URL('wasm', import.meta.url).href);
     engineMsg('Downloading the hand model…', 0.1);
     const model = await fetchBytes(new URL('models/hand_landmarker.task', import.meta.url).href, (g, t) =>
       // The server may send the file compressed: then the announced size is smaller than what arrives.
       engineMsg('Downloading the hand model… ' + (g / 1e6).toFixed(1) + ' MB', t && g <= t ? 0.1 + 0.85 * g / t : null));
-    const make = delegate => HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetBuffer: model, delegate }, runningMode: 'VIDEO', numHands: 1,
-      minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
-    });
-    try { landmarker = await make('GPU'); } catch { landmarker = await make('CPU'); }
+    landmarker = await createLandmarker(model);
     engineMsg('Engine ready.', 1);
     updateGo();
   } catch (e) {
@@ -61,37 +56,6 @@ loadEngine();
 
 const updateGo = () => { $('go').disabled = !(landmarker && $('file').files.length) || busy; $('camon').disabled = !landmarker || busy || !!camStream; };
 $('file').addEventListener('change', updateGo);
-
-// ---------------- Per-frame measurements ----------------
-const FINGERS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
-
-function sample(res, t, W, H) {
-  const lm = res.landmarks?.[0], wl = res.worldLandmarks?.[0];
-  if (!lm || !wl) return { t, ok: false };
-  const L = Math.max(W, H);
-  const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  const d2 = (a, b) => Math.hypot((a.x - b.x) * W / L, (a.y - b.y) * H / L);
-  const size3 = d3(wl[0], wl[9]), size2 = d2(lm[0], lm[9]);
-  return {
-    t, ok: true,
-    r3: d3(wl[4], wl[8]) / size3,         // thumb–index opening, in hand sizes (3D, angle-robust)
-    r2: d2(lm[4], lm[8]) / size2,         // same, as the camera sees it (2D)
-    cm: d3(wl[4], wl[8]) * 100,           // rough centimetres (model's 3D estimate)
-    hs: size2,                            // how big the hand is in the picture
-    edge: lm.some(p => p.x < 0.01 || p.x > 0.99 || p.y < 0.01 || p.y > 0.99),
-  };
-}
-
-const lumCanvas = document.createElement('canvas'); lumCanvas.width = lumCanvas.height = 24;
-const lumCtx = lumCanvas.getContext('2d', { willReadFrequently: true });
-function brightness(v) {
-  try {
-    lumCtx.drawImage(v, 0, 0, 24, 24);
-    const d = lumCtx.getImageData(0, 0, 24, 24).data; let s = 0;
-    for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    return s / (d.length / 4);
-  } catch { return NaN; }
-}
 
 const prev = $('prev'), pctx = prev.getContext('2d');
 function draw(v, lm, mirror = false) {
@@ -114,50 +78,6 @@ const once = (el, ev) => new Promise((res, rej) => {
   const bad = () => { el.removeEventListener(ev, ok); rej(new Error('This video could not be opened. Try recording again with the normal camera app (MP4 or MOV).')); };
   el.addEventListener(ev, ok, { once: true }); el.addEventListener('error', bad, { once: true });
 });
-let tsBase = 0; // MediaPipe needs ever-increasing timestamps across all runs
-
-// Step through the video frame by frame: seek, wait for the frame to be shown, detect.
-// Deterministic on any phone: no frame is skipped, however slow the device.
-const shown = v => new Promise(res => {
-  let done = false;
-  const finish = t => { if (!done) { done = true; res(t); } };
-  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback((n, m) => finish(m.mediaTime));
-  v.addEventListener('seeked', () => setTimeout(() => finish(null), v.requestVideoFrameCallback ? 250 : 0), { once: true });
-});
-
-async function track(v, onProgress) {
-  const W = v.videoWidth, H = v.videoHeight, dur = v.duration;
-  const frames = [], seen = new Set();
-  const base = tsBase + 1000;
-  let step = 1 / 60, tries = 0, n = 0;
-  for (let t = step / 2; t < dur; t += step) {
-    const p = shown(v);
-    v.currentTime = t;
-    const mt = await p;
-    tries++;
-    const ft = mt ?? t;                            // the real time of the frame on screen
-    const key = Math.round(ft * 1000);
-    if (seen.has(key)) {                           // same frame as before: skip it
-      // A 30 fps video stepped at 60 per second repeats every frame: switch to 30.
-      if (tries === 40 && seen.size < 26) step = 1 / 30;
-      continue;
-    }
-    seen.add(key);
-    const ts = base + key;
-    const res = landmarker.detectForVideo(v, ts);
-    tsBase = Math.max(tsBase, ts);
-    const f = sample(res, ft, W, H);
-    if (n % 8 === 0) f.lum = brightness(v);
-    if (n % 2 === 0) draw(v, res.landmarks?.[0]);
-    frames.push(f); n++;
-    onProgress(Math.min(1, t / dur));
-  }
-  frames.sort((a, b) => a.t - b.t);
-  const dts = frames.slice(1).map((f, i) => f.t - frames[i].t).sort((a, b) => a - b);
-  const nativeFps = dts.length > 5 ? 1 / dts[dts.length >> 1] : NaN;
-  return { frames, nativeFps };
-}
-
 let busy = false;
 $('go').addEventListener('click', async () => {
   if (busy || !landmarker) return;
@@ -175,7 +95,10 @@ $('go').addEventListener('click', async () => {
     if (!Number.isFinite(v.duration) || v.duration > 120) throw new Error('Please use a video shorter than 2 minutes (about 12 seconds is ideal).');
     prev.width = 640; prev.height = Math.round(640 * v.videoHeight / v.videoWidth);
     status('Tracking the hand frame by frame… this takes about 2–4 times the video length.');
-    const run = await track(v, p => { $('pbar').style.width = Math.round(p * 100) + '%'; });
+    const run = await trackVideo(v, landmarker, {
+      onStep: (res, n) => { if (n % 2 === 0) draw(v, res.landmarks?.[0]); },
+      onProgress: p => { $('pbar').style.width = Math.round(p * 100) + '%'; },
+    });
     const result = analyze(run.frames, { nativeFps: run.nativeFps });
     status('Done. ' + run.frames.length + ' frames analyzed.');
     const rec = save(result, file.name);
@@ -230,8 +153,7 @@ function liveFrame() {
   if (!camStream) return;
   if (cam.readyState >= 2) {
     const now = performance.now();
-    tsBase = Math.max(tsBase + 1, Math.round(now));
-    const res = landmarker.detectForVideo(cam, tsBase);
+    const res = landmarker.detectForVideo(cam, nextTs(now));
     const W = cam.videoWidth, H = cam.videoHeight;
     if (prev.width !== 640 || prev.height !== Math.round(640 * H / W)) { prev.width = 640; prev.height = Math.round(640 * H / W); }
     const mirror = $('facing').value === 'user';

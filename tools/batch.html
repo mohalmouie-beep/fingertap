@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Batch runner</title></head>
+<body>
+<!-- Used by tools/run-batch.cjs through a headless browser: same tracking and analysis code as the app. -->
+<input type="file" id="f" accept="video/*">
+<video id="v" muted playsinline></video>
+<script type="module">
+import { analyze } from '../analysis.js';
+import { createLandmarker, trackVideo } from '../tracker.js';
+
+const model = new Uint8Array(await (await fetch(new URL('../models/hand_landmarker.task', import.meta.url))).arrayBuffer());
+const landmarker = await createLandmarker(model);
+
+window.runFile = async () => {
+  const v = document.getElementById('v');
+  if (v.src) URL.revokeObjectURL(v.src);
+  v.src = URL.createObjectURL(document.getElementById('f').files[0]);
+  await new Promise((ok, bad) => { v.onloadedmetadata = ok; v.onerror = () => bad(new Error('cannot open video')); });
+  const run = await trackVideo(v, landmarker);
+  const r = analyze(run.frames, { nativeFps: run.nativeFps });
+  return { quality: r.quality, metrics: r.metrics, tapSizes: r.cycles.map(c => +c.amp.toFixed(3)) };
+};
+window.ready = true;
+</script>
+</body>
+</html>
