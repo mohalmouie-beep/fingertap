@@ -26,6 +26,8 @@ def sample(lm, wl, t, W, H):
         'r2': d2(lm[4], lm[8]) / size2,
         'cm': d3(wl[4], wl[8]) * 100,
         'hs': size2,
+        's3': size3 * 100,
+        'pts': [round(v, 5) for i in (0, 4, 8, 12) for v in (lm[i].x * W / L, lm[i].y * H / L)],
         'edge': any(p.x < 0.01 or p.x > 0.99 or p.y < 0.01 or p.y > 0.99 for p in lm),
     }
 

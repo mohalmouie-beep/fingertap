@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Finger tapping analyzer</title>
-<meta name="claude:search" content="A research prototype that measures finger tapping from a phone video, the way a neurologist tests movement speed. It walks you through recording a video, tracks the thumb and index finger in the browser, and reports tapping speed, tap size, fading and rhythm with charts. Saved runs can be compared side by side and copied as a table.">
+<title>Finger tapping and tremor analyzer</title>
+<meta name="claude:search" content="A research prototype that measures finger tapping and tremor from a phone video, the way a neurologist tests movement speed. It walks you through recording a video, tracks the thumb and index finger in the browser, and reports tapping speed, tap size, fading and rhythm with charts. Saved runs can be compared side by side and copied as a table.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -45,6 +45,7 @@ label{display:block;font-weight:500;margin-bottom:12px}
 input,select{display:block;width:100%;margin-top:4px;font:16px "Red Hat Text",sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:46px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 22px;border-radius:12px;border:0;background:var(--acc);color:#fff;font:700 16px "Red Hat Text",sans-serif;cursor:pointer}
 .btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn[hidden]{display:none}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:10px 0 6px}
@@ -71,6 +72,9 @@ pre,.scroll{overflow-x:auto}
 textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px}
 .checks{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px;font-size:15px}
 .checks li{padding:6px 10px;border-radius:8px;background:#ffd9e6;color:#8a0a3a}.checks li.y{background:#d8f3e6;color:#064d35}
+.tag.strong{background:light-dark(#dfe6fb,#24345e);color:var(--ink);font-size:12px;vertical-align:2px}
+.score{font:700 30px/1.1 "Red Hat Display",sans-serif;color:var(--acc);margin-right:6px}
+.probs{display:grid;gap:6px;margin:12px 0;max-width:560px}.probs div{display:grid;grid-template-columns:8.5em 1fr 3em;gap:10px;align-items:center;font-size:14px}.probs b{display:block;height:12px;background:var(--line);border-radius:6px;overflow:hidden}.probs i{display:block;height:100%;background:var(--acc)}.probs span:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .err{background:#ffd9e6;color:#8a0a3a;border-radius:10px;padding:12px 14px;margin-top:10px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
@@ -80,8 +84,8 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
 <body>
 <header>
   <div class="wrap">
-    <h1>Finger tapping analyzer</h1>
-    <p>Record a 12-second video of finger tapping, and this page measures speed, tap size, fading and rhythm, the same features a neurologist judges by eye. The video is processed on your phone and never uploaded.</p>
+    <h1>Finger tapping and tremor analyzer</h1>
+    <p>Two short movement tests from a phone video: finger tapping (speed, tap size, fading, rhythm) and a tremor check (frequency, size, constancy), the same features a neurologist judges by eye. The video is processed on your phone and never uploaded.</p>
     <nav role="tablist">
       <button role="tab" id="t-learn" aria-selected="true" data-tab="learn">1. Record</button>
       <button role="tab" id="t-run" aria-selected="false" data-tab="run">2. Analyze</button>
@@ -139,6 +143,30 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
   </div>
 
   <div class="panel">
+    <h2>Tremor check (25 seconds)</h2>
+    <div class="grid">
+      <div>
+        <p>Same setup as above: phone held still, about 40–60 cm away, good light, one hand in view. The live recording tells you when to switch position, with a beep.</p>
+        <ol class="steps">
+          <li><b>Rest, 10 seconds</b>Sit, and let the hand rest relaxed on the table or your thigh, where the camera sees it. Count backwards from 100 out loud: a rest tremor often shows more when the mind is busy.</li>
+          <li><b>Arm out, 15 seconds</b>At the beep, hold the arm straight out in front, palm down, fingers slightly apart, and keep it there. Keep the hand in view.</li>
+          <li><b>Each hand separately.</b> Uploading a video? Do the same two positions; the page finds the switch by itself.</li>
+        </ol>
+      </div>
+      <div>
+        <p><b>What it measures</b></p>
+        <ul>
+          <li><b>Frequency</b>: beats per second. Parkinson's rest tremor is usually 4–6; essential tremor 5–12.</li>
+          <li><b>Size</b>: peak-to-peak movement in cm, with the clinical bands (under 1, 1–3, 3–10, 10+ cm).</li>
+          <li><b>Constancy</b>: how much of the time the tremor is there.</li>
+          <li><b>Re-emergence</b>: in Parkinson's, a rest tremor often stops when the arm is raised and comes back after a few seconds. The page times that pause.</li>
+        </ul>
+        <p class="note">Test plan: one steady recording, one with an acted shake at rest (about 5 per second) that stops when the arm goes out and comes back after a few seconds, and one with a fast shake only when the arm is out. Label each with “Type of recording”.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
     <h2>Test plan: 3 videos per person</h2>
     <p>This checks that the measurements see real differences. Record the same hand three ways, and label each when you analyze it.</p>
     <div class="plan">
@@ -159,6 +187,10 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
       <label>Person (name or initials)
         <input id="person" placeholder="e.g. M.A." autocomplete="off">
       </label>
+      <label>Test
+        <select id="test"><option value="tap">Finger tapping (12 s)</option><option value="tremor">Tremor check (25 s)</option></select>
+      </label>
+      <p class="note" id="testhelp"></p>
       <div class="grid" style="gap:12px">
         <label>Hand
           <select id="hand"><option>Right</option><option>Left</option></select>
@@ -217,7 +249,7 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;border-radius:
   </div>
 </section>
 
-<p class="wrap note" style="padding-bottom:30px">Research prototype, not a medical device. The numbers are not a diagnosis and have not been validated against neurologists yet.</p>
+<p class="wrap note" style="padding-bottom:30px">Research prototype, not a medical device, and not a diagnosis. Finger-tapping measurements were checked against neurologists' scores on 234 clinic videos of the open HUBU-FIS dataset (CC BY 4.0, Zenodo record 17738775); see the <a href="https://github.com/mohalmouie-beep/fingertap/tree/main/validation">validation notes</a>. The tremor check has not been validated yet.</p>
 </main>
 
 <script type="module" src="app.js"></script>

@@ -31,6 +31,8 @@ export function sample(res, t, W, H) {
     r2: d2(lm[4], lm[8]) / size2,         // same, as the camera sees it (2D)
     cm: d3(wl[4], wl[8]) * 100,           // rough centimetres (model's 3D estimate)
     hs: size2,                            // how big the hand is in the picture
+    s3: size3 * 100,                      // the same length in rough centimetres (3D estimate), for tremor amplitude
+    pts: [0, 4, 8, 12].flatMap(i => [lm[i].x * W / L, lm[i].y * H / L]), // wrist, thumb, index, middle tips (for tremor)
     edge: lm.some(p => p.x < 0.01 || p.x > 0.99 || p.y < 0.01 || p.y > 0.99),
   };
 }

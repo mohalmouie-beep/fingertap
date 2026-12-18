@@ -198,7 +198,7 @@ export function analyze(frames, opts = {}) {
   };
 }
 
-// Plain-language reading of the numbers. Not a diagnosis: the prototype is not validated.
+// Plain-language reading of the numbers. Not a diagnosis.
 export function describe(m) {
   if (!m) return [];
   const out = [];
@@ -207,6 +207,7 @@ export function describe(m) {
   else if (f <= -10) out.push('Tap size fell a little over the recording (' + f + '%). Mild fading is common with fatigue.');
   else out.push('Tap size stayed fairly steady (' + (f > 0 ? '+' : '') + f + '%).');
   if (m.rhythmCV >= 25) out.push('Rhythm was irregular (timing varied ' + Math.round(m.rhythmCV) + '%).');
+  if (m.rate >= 3 && m.ampMean < 0.35) out.push('The taps were very small and very fast. This pattern can come from tremor rather than real tapping: the tremor check can tell them apart.');
   if (m.hesitations + m.halts > 0) out.push((m.hesitations + m.halts) + ' pause' + (m.hesitations + m.halts > 1 ? 's' : '') + ' or hesitation' + (m.hesitations + m.halts > 1 ? 's' : '') + ' found.');
   return out;
 }

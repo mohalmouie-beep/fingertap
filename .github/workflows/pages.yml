@@ -27,6 +27,8 @@ jobs:
         run: bash scripts/fetch-vendor.sh
       - name: Check the analysis on simulated tapping
         run: node tests/simulated-taps.mjs
+      - name: Check the tremor analysis on simulated tremor
+        run: node tests/simulated-tremor.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
